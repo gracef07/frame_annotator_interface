@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frame annotator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ Setup ============ -->
+<section id="setup" class="setup">
+  <h1>Frame annotator</h1>
+  <p class="lede">Mark the frames where the video matches the description exactly. Everything runs in this browser; nothing is uploaded.</p>
+
+  <div class="setup-grid">
+    <label class="field">
+      <span>Your annotator ID</span>
+      <input id="annotator" type="text" autocomplete="off" placeholder="e.g. GF">
+    </label>
+
+    <div class="field">
+      <span>Annotation file (.json)</span>
+      <input id="json-input" type="file" accept=".json,application/json">
+      <small id="json-status" class="muted">A block file such as block_0003_frame_annotations.json</small>
+    </div>
+
+    <div class="field">
+      <span>Video folder for this block</span>
+      <input id="folder-input" type="file" webkitdirectory multiple>
+      <small class="muted">Or pick individual files: <input id="files-input" type="file" accept="video/*" multiple></small>
+      <small id="video-status" class="muted"></small>
+    </div>
+
+    <label class="check">
+      <input id="start-blank" type="checkbox">
+      <span>Start blank: keep the prompts and frame counts but hide the existing frame annotations (for an independent annotator)</span>
+    </label>
+  </div>
+
+  <div id="restore-banner" class="banner" hidden>
+    <p id="restore-text"></p>
+    <div class="row">
+      <button id="btn-restore" class="btn primary">Restore saved work</button>
+      <button id="btn-discard" class="btn">Use the file instead</button>
+    </div>
+  </div>
+
+  <p id="setup-error" class="error" hidden></p>
+  <button id="btn-begin" class="btn primary" disabled>Open annotator</button>
+</section>
+
+<!-- ============ Annotator ============ -->
+<section id="main" class="main" hidden>
+  <header class="toolbar">
+    <label class="pick">
+      <span>Video</span>
+      <select id="video-select"></select>
+    </label>
+    <label class="pick">
+      <span>Prompt</span>
+      <select id="prompt-select"></select>
+    </label>
+    <div class="toolbar-right">
+      <span id="progress" class="muted"></span>
+      <span id="save-status" class="muted"></span>
+      <label class="btn small file-btn">Add videos<input id="more-videos" type="file" accept="video/*" multiple hidden></label>
+      <button id="btn-export" class="btn small primary">Export JSON</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Left: player -->
+    <div class="player">
+      <div class="prompt-card">
+        <span id="prompt-meta" class="muted"></span>
+        <p id="prompt-text" class="prompt-text"></p>
+      </div>
+
+      <div class="stage">
+        <video id="video" muted playsinline preload="auto"></video>
+        <div id="stage-msg" class="stage-msg" hidden></div>
+      </div>
+
+      <div class="transport">
+        <button class="btn" data-step="-10" title="Back 10 frames (Shift+←)">−10</button>
+        <button class="btn" data-step="-1" title="Back 1 frame (←)">−1</button>
+        <button id="btn-play" class="btn wide" title="Play or pause (Space)">Play</button>
+        <button class="btn" data-step="1" title="Forward 1 frame (→)">+1</button>
+        <button class="btn" data-step="10" title="Forward 10 frames (Shift+→)">+10</button>
+        <label class="speed">Speed
+          <select id="speed">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select>
+        </label>
+      </div>
+
+      <dl class="readout">
+        <div><dt>Frame</dt><dd id="ro-frame">–</dd></div>
+        <div><dt>Time</dt><dd id="ro-time">–</dd></div>
+        <div><dt>Frame rate</dt><dd id="ro-fps">–</dd></div>
+        <div><dt>This frame</dt><dd id="ro-state">–</dd></div>
+      </dl>
+      <p id="timing-warning" class="warning small" hidden></p>
+    </div>
+
+    <!-- Right: annotation -->
+    <aside class="panel">
+      <div class="timeline-wrap">
+        <canvas id="timeline" class="timeline" aria-label="Timeline of all frames; click or drag to move"></canvas>
+        <input id="slider" class="slider" type="range" min="0" max="0" value="0" step="1" aria-label="Frame">
+        <div class="legend">
+          <span><i class="sw present"></i>Matches</span>
+          <span><i class="sw unknown"></i>Not marked</span>
+          <span><i class="sw seen"></i>Viewed</span>
+        </div>
+      </div>
+
+      <div class="mark-row">
+        <button id="btn-start" class="btn primary" title="S">Mark start</button>
+        <button id="btn-end" class="btn primary" title="E" disabled>Mark end</button>
+        <button id="btn-cancel" class="btn" hidden>Cancel</button>
+      </div>
+      <p id="pending-text" class="muted small" hidden></p>
+
+      <h2>Matching intervals <span id="interval-count" class="muted"></span></h2>
+      <ol id="intervals" class="intervals"></ol>
+      <p id="intervals-empty" class="muted small">No matching frames marked.</p>
+
+      <div class="row">
+        <button id="btn-all" class="btn small">Matches the whole video</button>
+        <button id="btn-none" class="btn small">Never matches</button>
+      </div>
+
+      <label class="field note">
+        <span>Note (optional)</span>
+        <textarea id="note" rows="3" placeholder="e.g. judgment call on when the glass counts as full"></textarea>
+      </label>
+
+      <div class="confirm">
+        <p id="coverage-text" class="small"></p>
+        <div class="row">
+          <button id="btn-complete" class="btn primary" disabled>Mark complete</button>
+          <button id="btn-next" class="btn">Next incomplete</button>
+        </div>
+        <p id="status-text" class="status"></p>
+      </div>
+
+      <details class="keys">
+        <summary>Keyboard shortcuts</summary>
+        <p>Space play or pause. ← → one frame. Shift with ← → ten frames. Home and End first and last frame. S mark start, E mark end, Esc cancel.</p>
+      </details>
+    </aside>
+  </div>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>
